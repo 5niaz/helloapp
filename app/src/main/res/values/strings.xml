@@ -1,0 +1,66 @@
+<resources>
+    <string name="app_name">ترجمان</string>
+    <string name="app_subtitle">مترجم هوشمند متن و تصویر</string>
+    <string name="nav_text">ترجمه متن</string>
+    <string name="nav_photo">ترجمه عکس</string>
+    <string name="nav_history">تاریخچه</string>
+
+    <string name="live_ai_badge">هوش مصنوعی متصل</string>
+    <string name="firebase_notice_badge">حالت نمونه</string>
+    <string name="firebase_notice_title">قابلیت‌های هوش مصنوعی نیازمند Firebase است</string>
+    <string name="firebase_notice_body">در این حالت، خروجی‌های نمونه نمایش داده می‌شوند. برای اتصال به هوش مصنوعی Gemini، راه‌اندازی Firebase را در AI Studio فعال کنید.</string>
+
+    <string name="source_language">زبان مبدأ</string>
+    <string name="target_language">زبان مقصد</string>
+    <string name="swap_languages_desc">جابه‌جایی زبان مبدأ و مقصد</string>
+    <string name="select_source_language">انتخاب زبان مبدأ</string>
+    <string name="select_target_language">انتخاب زبان مقصد</string>
+
+    <string name="text_input_placeholder">متن خود را برای ترجمه اینجا بنویسید یا بچسبانید…</string>
+    <string name="paste_text">چسباندن</string>
+    <string name="clear_text">پاک کردن</string>
+    <string name="translate_button">ترجمه متن</string>
+    <string name="translating_text">در حال ترجمه…</string>
+    <string name="translation_style_label">لحن ترجمه</string>
+
+    <string name="result_title">ترجمه پیشنهادی</string>
+    <string name="extracted_text_title">متن استخراج‌شده از تصویر</string>
+    <string name="copy_translation">کپی</string>
+    <string name="copied_snackbar">ترجمه در حافظه کپی شد</string>
+    <string name="share_translation">اشتراک‌گذاری</string>
+    <string name="speak_translation">تلفظ صوتی</string>
+    <string name="stop_speaking">توقف صدا</string>
+    <string name="tts_unavailable">پخش صوتی برای این زبان در دستگاه در دسترس نیست</string>
+    <string name="bookmark_translation">ذخیره در تاریخچه</string>
+    <string name="saved_to_history">در تاریخچه ذخیره شد</string>
+
+    <string name="photo_hero_title">متن روی عکس‌ها را فوری ترجمه کنید</string>
+    <string name="photo_hero_subtitle">از تابلو، منوی رستوران، صفحه کتاب یا رسید عکس بگیرید یا از گالری انتخاب کنید.</string>
+    <string name="pick_from_gallery">انتخاب از گالری</string>
+    <string name="take_photo">عکاسی با دوربین</string>
+    <string name="change_photo">تغییر تصویر</string>
+    <string name="remove_photo">حذف تصویر</string>
+    <string name="photo_context_hint">توضیح اختیاری (مثلاً منو، تابلو، سند)</string>
+    <string name="translate_photo_button">ترجمه متن تصویر</string>
+    <string name="translating_photo">در حال تحلیل تصویر…</string>
+    <string name="camera_permission_denied">برای عکاسی مستقیم، اجازه دسترسی به دوربین لازم است. می‌توانید از گالری نیز عکس انتخاب کنید.</string>
+    <string name="selected_photo_desc">تصویر انتخاب‌شده برای ترجمه</string>
+    <string name="photo_hero_desc">تصویر راهنمای ترجمه عکس</string>
+
+    <string name="history_search_hint">جستجو در تاریخچه ترجمه‌ها…</string>
+    <string name="history_filter_all">همه</string>
+    <string name="history_filter_text">متن</string>
+    <string name="history_filter_photo">عکس</string>
+    <string name="history_filter_favorites">نشان‌شده‌ها</string>
+    <string name="history_empty_title">هنوز ترجمه‌ای ثبت نشده است</string>
+    <string name="history_empty_subtitle">متن یا تصویری را ترجمه کنید تا به‌صورت خودکار در اینجا ذخیره شود.</string>
+    <string name="clear_history">پاک‌سازی همه</string>
+    <string name="clear_history_confirm_title">پاک کردن تاریخچه</string>
+    <string name="clear_history_confirm_body">آیا مطمئن هستید که می‌خواهید تمام موارد تاریخچه حذف شوند؟</string>
+    <string name="confirm_delete">حذف همه</string>
+    <string name="cancel">انصراف</string>
+    <string name="delete_item">حذف</string>
+    <string name="favorite_item">نشان‌گذاری</string>
+    <string name="sample_phrases_label">نمونه‌های آماده:</string>
+    <string name="detected_language_prefix">تشخیص زبان:</string>
+</resources>

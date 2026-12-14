@@ -1,0 +1,6 @@
+{
+  "name": "ترجمان",
+  "description": "مترجم هوشمند متن و تصویر با هوش مصنوعی (AI Text and Photo Translator)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
