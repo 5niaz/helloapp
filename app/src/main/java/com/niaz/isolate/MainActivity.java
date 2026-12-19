@@ -10,6 +10,12 @@ import android.content.pm.CrossProfileApps;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.app.PendingIntent;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.Icon;
 import java.io.InputStream;
 import java.io.OutputStream;
 import android.net.Uri;
@@ -269,6 +275,8 @@ public class MainActivity extends Activity {
                 Intent i = pm.getLaunchIntentForPackage(pkg);
                 if (i != null) startActivity(i); else toast("این برنامه صفحه اجرا نداره");
             });
+            opts.add("افزودن آیکون به صفحه اصلی گوشی");
+            acts.add(() -> pinIcon(ai));
             opts.add("فریز (غیرفعال موقت)");
             acts.add(() -> dpm.setApplicationHidden(admin, pkg, true));
             opts.add("حذف از فضای ایزوله");
@@ -307,6 +315,26 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> toast("خطا در نصب: " + e.getMessage()));
             }
         }).start();
+    }
+
+    private void pinIcon(ApplicationInfo ai) {
+        Intent launch = pm.getLaunchIntentForPackage(ai.packageName);
+        if (launch == null) { toast("این برنامه صفحه اجرا نداره"); return; }
+        ShortcutManager sm = getSystemService(ShortcutManager.class);
+        if (sm == null || !sm.isRequestPinShortcutSupported()) { toast("لانچر شما پشتیبانی نمی‌کنه"); return; }
+        Drawable d = ai.loadIcon(pm);
+        int size = dp(96);
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bmp);
+        d.setBounds(0, 0, size, size);
+        d.draw(cv);
+        launch.setAction(Intent.ACTION_MAIN);
+        ShortcutInfo si = new ShortcutInfo.Builder(this, "app_" + ai.packageName)
+                .setShortLabel(labels.get(ai.packageName))
+                .setIcon(Icon.createWithBitmap(bmp))
+                .setIntent(launch)
+                .build();
+        sm.requestPinShortcut(si, null);
     }
 
     private void uninstall(String pkg) {
