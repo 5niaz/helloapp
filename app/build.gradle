@@ -6,15 +6,24 @@ android {
         applicationId 'com.niaz.isolate'
         minSdk 28
         targetSdk 35
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
+    }
+    signingConfigs {
+        rel {
+            storeFile file('release.p12')
+            storeType 'pkcs12'
+            storePassword 'isolate123'
+            keyAlias 'isolate'
+            keyPassword 'isolate123'
+        }
     }
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.rel
         }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

@@ -3,21 +3,18 @@ package com.niaz.isolate;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.admin.DevicePolicyManager;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.CrossProfileApps;
-import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
-import android.app.PendingIntent;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
-import java.io.InputStream;
-import java.io.OutputStream;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.UserHandle;
@@ -34,6 +31,9 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -44,12 +44,13 @@ public class MainActivity extends Activity {
     private DevicePolicyManager dpm;
     private ComponentName admin;
     private PackageManager pm;
+    private boolean inProfile;
+    private UserHandle profile;
     private final List<ApplicationInfo> all = new ArrayList<>();
     private final List<ApplicationInfo> shown = new ArrayList<>();
     private final Map<String, String> labels = new HashMap<>();
     private ArrayAdapter<ApplicationInfo> adapter;
     private boolean showSystem = false;
-    private int mode = 0; // 0 all, 1 isolated, 2 my phone apps
     private String filter = "";
     private TextView status;
 
@@ -59,67 +60,73 @@ public class MainActivity extends Activity {
         dpm = getSystemService(DevicePolicyManager.class);
         admin = AdminReceiver.comp(this);
         pm = getPackageManager();
-        if (dpm.isProfileOwnerApp(getPackageName())) profileUi();
-        else mainUi();
+        inProfile = dpm.isProfileOwnerApp(getPackageName());
+        if (inProfile) {
+            AdminReceiver.setupForwarding(this);
+        } else {
+            // Proxy runs only inside the profile; disable it here so requests go straight there.
+            pm.setComponentEnabledSetting(new ComponentName(this, ProxyActivity.class),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            List<UserHandle> t = getSystemService(CrossProfileApps.class).getTargetUserProfiles();
+            profile = t.isEmpty() ? null : t.get(0);
+        }
+        buildUi();
     }
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
     }
 
-    // ---------- main (personal) side ----------
-    private void mainUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(24), dp(48), dp(24), dp(24));
-        TextView t = new TextView(this);
-        t.setTextSize(16);
-        Button btn = new Button(this);
-        CrossProfileApps cpa = getSystemService(CrossProfileApps.class);
-        List<UserHandle> targets = cpa.getTargetUserProfiles();
-        if (!targets.isEmpty()) {
-            t.setText("فضای ایزوله ساخته شده.\nبرنامه‌های داخلش در تب «کاری» لانچر نمایش داده می‌شن.\n\nبرای حذف کامل: تنظیمات ← حساب‌ها ← حذف نمایه کاری");
-            btn.setText("ورود به فضای ایزوله");
-            final UserHandle u = targets.get(0);
-            btn.setOnClickListener(v -> cpa.startMainActivity(new ComponentName(this, MainActivity.class), u));
-        } else {
-            t.setText("برنامه‌ها رو داخل یه فضای جدا (نمایه کاری اندروید) اجرا کنید؛ جدا از داده‌ها و حساب‌های اصلی گوشی.");
-            btn.setText("ساخت فضای ایزوله");
-            btn.setOnClickListener(v -> {
-                Intent i = new Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE);
-                i.putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME, admin);
-                i.putExtra(DevicePolicyManager.EXTRA_PROVISIONING_SKIP_ENCRYPTION, true);
-                try {
-                    startActivityForResult(i, 1);
-                } catch (Exception e) {
-                    Toast.makeText(this, "این گوشی از نمایه کاری پشتیبانی نمی‌کنه", Toast.LENGTH_LONG).show();
-                }
-            });
-        }
-        root.addView(t);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(24);
-        root.addView(btn, lp);
-        setContentView(root);
-    }
-
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        if (req == 2) {
-            if (res == RESULT_OK && data != null && data.getData() != null) installApk(data.getData());
-            return;
-        }
-        if (req == 1) {
-            Toast.makeText(this, res == RESULT_OK ? "فضای ایزوله ساخته شد" : "ساخت لغو شد", Toast.LENGTH_SHORT).show();
-            recreate();
-        }
-    }
-
-    // ---------- inside the isolated profile ----------
-    private void profileUi() {
+    private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(8), dp(32), dp(8), 0);
+
+        TextView head = new TextView(this);
+        head.setTextSize(15);
+        head.setPadding(dp(8), 0, dp(8), dp(8));
+        root.addView(head);
+
+        if (!inProfile && profile == null) {
+            head.setText("برنامه‌ها رو داخل یه فضای جدا (نمایه کاری اندروید) اجرا کنید؛ جدا از داده‌ها و حساب‌های اصلی گوشی.");
+            Button create = new Button(this);
+            create.setText("ساخت فضای ایزوله");
+            create.setOnClickListener(v -> {
+                Intent i = new Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE);
+                i.putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME, admin);
+                i.putExtra(DevicePolicyManager.EXTRA_PROVISIONING_SKIP_ENCRYPTION, true);
+                try { startActivityForResult(i, 1); }
+                catch (Exception e) { toast("این گوشی از نمایه کاری پشتیبانی نمی‌کنه"); }
+            });
+            root.addView(create);
+            setContentView(root);
+            return;
+        }
+
+        LinearLayout btns = new LinearLayout(this);
+        Button inst = new Button(this);
+        inst.setText("نصب فایل APK");
+        inst.setAllCaps(false);
+        inst.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/vnd.android.package-archive", "application/octet-stream"});
+            startActivityForResult(i, 2);
+        });
+        btns.addView(inst, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!inProfile) {
+            head.setText("برنامه‌های گوشی شما. روی هر کدوم بزنید تا به فضای ایزوله کپی بشه. برنامه‌های ایزوله با نشان کیف در لانچر هستن.");
+            Button enter = new Button(this);
+            enter.setText("مدیریت فضای ایزوله");
+            enter.setAllCaps(false);
+            enter.setOnClickListener(v -> getSystemService(CrossProfileApps.class)
+                    .startMainActivity(new ComponentName(this, MainActivity.class), profile));
+            btns.addView(enter, new LinearLayout.LayoutParams(0, -2, 1));
+        } else {
+            head.setText("برنامه‌های داخل فضای ایزوله");
+        }
+        root.addView(btns);
 
         EditText search = new EditText(this);
         search.setHint("جستجو");
@@ -130,38 +137,6 @@ public class MainActivity extends Activity {
             public void afterTextChanged(android.text.Editable e) { filter = e.toString().toLowerCase(); applyFilter(); }
         });
         root.addView(search);
-
-        Button inst = new Button(this);
-        inst.setText("نصب فایل APK در فضای ایزوله");
-        inst.setOnClickListener(v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("application/vnd.android.package-archive");
-            try { startActivityForResult(i, 2); } catch (Exception e) {
-                i.setType("*/*");
-                startActivityForResult(i, 2);
-            }
-        });
-        root.addView(inst);
-
-        LinearLayout tabs = new LinearLayout(this);
-        String[] names = {"همه", "داخل ایزوله", "برنامه‌های گوشی من"};
-        final Button[] tb = new Button[3];
-        for (int k = 0; k < 3; k++) {
-            final int m = k;
-            tb[k] = new Button(this);
-            tb[k].setText(names[k]);
-            tb[k].setTextSize(12);
-            tb[k].setAllCaps(false);
-            tb[k].setOnClickListener(v -> {
-                mode = m;
-                for (int j = 0; j < 3; j++) tb[j].setAlpha(j == m ? 1f : 0.5f);
-                applyFilter();
-            });
-            tb[k].setAlpha(k == 0 ? 1f : 0.5f);
-            tabs.addView(tb[k], new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        root.addView(tabs);
 
         CheckBox sys = new CheckBox(this);
         sys.setText("نمایش برنامه‌های سیستمی");
@@ -190,7 +165,8 @@ public class MainActivity extends Activity {
                 }
                 ApplicationInfo ai = getItem(pos);
                 ((ImageView) row.getChildAt(0)).setImageDrawable(ai.loadIcon(pm));
-                ((TextView) row.getChildAt(1)).setText(labels.get(ai.packageName) + "\n" + stateText(ai));
+                String l = labels.get(ai.packageName);
+                ((TextView) row.getChildAt(1)).setText((l == null ? ai.packageName : l) + "\n" + sub(ai));
                 return row;
             }
         };
@@ -201,34 +177,31 @@ public class MainActivity extends Activity {
         load();
     }
 
-    private boolean installed(ApplicationInfo ai) {
-        return (ai.flags & ApplicationInfo.FLAG_INSTALLED) != 0;
+    private String sub(ApplicationInfo ai) {
+        if (!inProfile) return ai.packageName;
+        return hidden(ai) ? "❄ فریز" : "● فعال";
     }
 
     private boolean hidden(ApplicationInfo ai) {
         try { return dpm.isApplicationHidden(admin, ai.packageName); } catch (Exception e) { return false; }
     }
 
-    private String stateText(ApplicationInfo ai) {
-        if (!installed(ai)) return "نصب نشده";
-        return hidden(ai) ? "❄ فریز" : "● فعال در فضای ایزوله";
-    }
-
     private void load() {
         new Thread(() -> {
-            List<ApplicationInfo> res = pm.getInstalledApplications(PackageManager.MATCH_UNINSTALLED_PACKAGES);
+            int flags = inProfile ? PackageManager.MATCH_UNINSTALLED_PACKAGES : 0;
+            List<ApplicationInfo> res = pm.getInstalledApplications(flags);
             Map<String, String> lb = new HashMap<>();
             List<ApplicationInfo> keep = new ArrayList<>();
             for (ApplicationInfo ai : res) {
                 if (ai.packageName.equals(getPackageName())) continue;
+                if (inProfile) {
+                    boolean installed = (ai.flags & ApplicationInfo.FLAG_INSTALLED) != 0;
+                    if (!installed) continue;
+                }
                 lb.put(ai.packageName, ai.loadLabel(pm).toString());
                 keep.add(ai);
             }
-            Collections.sort(keep, (a, c) -> {
-                boolean ia = installed(a), ic = installed(c);
-                if (ia != ic) return ia ? -1 : 1;
-                return lb.get(a.packageName).compareToIgnoreCase(lb.get(c.packageName));
-            });
+            Collections.sort(keep, (a, c) -> lb.get(a.packageName).compareToIgnoreCase(lb.get(c.packageName)));
             runOnUiThread(() -> {
                 labels.clear(); labels.putAll(lb);
                 all.clear(); all.addAll(keep);
@@ -240,20 +213,17 @@ public class MainActivity extends Activity {
     private void applyFilter() {
         if (adapter == null) return;
         shown.clear();
-        int n = 0;
         for (ApplicationInfo ai : all) {
-            if (installed(ai)) n++;
-            boolean sys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            boolean sys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                    && (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
             if (sys && !showSystem) continue;
-            if (mode == 1 && !installed(ai)) continue;
-            if (mode == 2 && installed(ai)) continue;
             if (!filter.isEmpty()) {
                 String l = labels.get(ai.packageName);
                 if (!(l != null && l.toLowerCase().contains(filter)) && !ai.packageName.contains(filter)) continue;
             }
             shown.add(ai);
         }
-        status.setText("برنامه‌ها: " + shown.size());
+        status.setText("تعداد: " + shown.size());
         adapter.notifyDataSetChanged();
     }
 
@@ -261,9 +231,12 @@ public class MainActivity extends Activity {
         final String pkg = ai.packageName;
         List<String> opts = new ArrayList<>();
         List<Runnable> acts = new ArrayList<>();
-        if (!installed(ai)) {
-            opts.add("نصب در فضای ایزوله");
-            acts.add(() -> toast(dpm.installExistingPackage(admin, pkg) ? "نصب شد" : "نصب نشد"));
+        if (!inProfile) {
+            opts.add("کپی به فضای ایزوله");
+            acts.add(() -> {
+                Intent i = new Intent(AdminReceiver.CLONE).putExtra("pkg", pkg);
+                sendToProfile(i);
+            });
         } else if (hidden(ai)) {
             opts.add("خارج کردن از فریز");
             acts.add(() -> dpm.setApplicationHidden(admin, pkg, false));
@@ -286,35 +259,54 @@ public class MainActivity extends Activity {
                 .setTitle(labels.get(pkg))
                 .setItems(opts.toArray(new String[0]), (d, w) -> {
                     try { acts.get(w).run(); } catch (Exception e) { toast("خطا: " + e.getMessage()); }
-                    load();
+                    if (inProfile) load();
                 })
                 .show();
     }
 
-    private void installApk(Uri uri) {
-        toast("در حال نصب…");
-        new Thread(() -> {
-            try {
-                PackageInstaller pi = pm.getPackageInstaller();
-                PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                int sid = pi.createSession(sp);
-                PackageInstaller.Session ses = pi.openSession(sid);
-                try (InputStream in = getContentResolver().openInputStream(uri);
-                     OutputStream out = ses.openWrite("base.apk", 0, -1)) {
+    private void sendToProfile(Intent i) {
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            toast("یک بار «مدیریت فضای ایزوله» رو باز کنید و دوباره امتحان کنید");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == 1) {
+            toast(res == RESULT_OK ? "فضای ایزوله ساخته شد" : "ساخت لغو شد");
+            recreate();
+            return;
+        }
+        if (req == 2 && res == RESULT_OK && data != null && data.getData() != null) {
+            final Uri picked = data.getData();
+            if (inProfile) {
+                Intent i = new Intent(this, ProxyActivity.class).setAction(AdminReceiver.INSTALL);
+                i.setData(picked);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(i);
+                return;
+            }
+            toast("در حال آماده‌سازی فایل…");
+            new Thread(() -> {
+                try (InputStream in = getContentResolver().openInputStream(picked);
+                     OutputStream out = new FileOutputStream(ApkProvider.file(this))) {
                     byte[] buf = new byte[65536];
                     int r;
                     while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
-                    ses.fsync(out);
+                } catch (Exception e) {
+                    runOnUiThread(() -> toast("فایل خونده نشد: " + e.getMessage()));
+                    return;
                 }
-                Intent cb = new Intent(this, InstallReceiver.class);
-                PendingIntent p = PendingIntent.getBroadcast(this, sid, cb,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
-                ses.commit(p.getIntentSender());
-                ses.close();
-            } catch (Exception e) {
-                runOnUiThread(() -> toast("خطا در نصب: " + e.getMessage()));
-            }
-        }).start();
+                runOnUiThread(() -> {
+                    Intent i = new Intent(AdminReceiver.INSTALL);
+                    i.setClipData(ClipData.newRawUri("apk", ApkProvider.URI));
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    sendToProfile(i);
+                });
+            }).start();
+        }
     }
 
     private void pinIcon(ApplicationInfo ai) {
@@ -348,6 +340,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (adapter != null) load();
+        if (adapter != null && inProfile) load();
     }
 }
