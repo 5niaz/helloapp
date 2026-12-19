@@ -7,7 +7,11 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.CrossProfileApps;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.app.PendingIntent;
+import java.io.InputStream;
+import java.io.OutputStream;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.UserHandle;
@@ -39,6 +43,7 @@ public class MainActivity extends Activity {
     private final Map<String, String> labels = new HashMap<>();
     private ArrayAdapter<ApplicationInfo> adapter;
     private boolean showSystem = false;
+    private int mode = 0; // 0 all, 1 isolated, 2 my phone apps
     private String filter = "";
     private TextView status;
 
@@ -94,6 +99,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
+        if (req == 2) {
+            if (res == RESULT_OK && data != null && data.getData() != null) installApk(data.getData());
+            return;
+        }
         if (req == 1) {
             Toast.makeText(this, res == RESULT_OK ? "فضای ایزوله ساخته شد" : "ساخت لغو شد", Toast.LENGTH_SHORT).show();
             recreate();
@@ -115,6 +124,38 @@ public class MainActivity extends Activity {
             public void afterTextChanged(android.text.Editable e) { filter = e.toString().toLowerCase(); applyFilter(); }
         });
         root.addView(search);
+
+        Button inst = new Button(this);
+        inst.setText("نصب فایل APK در فضای ایزوله");
+        inst.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/vnd.android.package-archive");
+            try { startActivityForResult(i, 2); } catch (Exception e) {
+                i.setType("*/*");
+                startActivityForResult(i, 2);
+            }
+        });
+        root.addView(inst);
+
+        LinearLayout tabs = new LinearLayout(this);
+        String[] names = {"همه", "داخل ایزوله", "برنامه‌های گوشی من"};
+        final Button[] tb = new Button[3];
+        for (int k = 0; k < 3; k++) {
+            final int m = k;
+            tb[k] = new Button(this);
+            tb[k].setText(names[k]);
+            tb[k].setTextSize(12);
+            tb[k].setAllCaps(false);
+            tb[k].setOnClickListener(v -> {
+                mode = m;
+                for (int j = 0; j < 3; j++) tb[j].setAlpha(j == m ? 1f : 0.5f);
+                applyFilter();
+            });
+            tb[k].setAlpha(k == 0 ? 1f : 0.5f);
+            tabs.addView(tb[k], new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        root.addView(tabs);
 
         CheckBox sys = new CheckBox(this);
         sys.setText("نمایش برنامه‌های سیستمی");
@@ -198,6 +239,8 @@ public class MainActivity extends Activity {
             if (installed(ai)) n++;
             boolean sys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
             if (sys && !showSystem) continue;
+            if (mode == 1 && !installed(ai)) continue;
+            if (mode == 2 && installed(ai)) continue;
             if (!filter.isEmpty()) {
                 String l = labels.get(ai.packageName);
                 if (!(l != null && l.toLowerCase().contains(filter)) && !ai.packageName.contains(filter)) continue;
@@ -238,6 +281,32 @@ public class MainActivity extends Activity {
                     load();
                 })
                 .show();
+    }
+
+    private void installApk(Uri uri) {
+        toast("در حال نصب…");
+        new Thread(() -> {
+            try {
+                PackageInstaller pi = pm.getPackageInstaller();
+                PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                int sid = pi.createSession(sp);
+                PackageInstaller.Session ses = pi.openSession(sid);
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     OutputStream out = ses.openWrite("base.apk", 0, -1)) {
+                    byte[] buf = new byte[65536];
+                    int r;
+                    while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+                    ses.fsync(out);
+                }
+                Intent cb = new Intent(this, InstallReceiver.class);
+                PendingIntent p = PendingIntent.getBroadcast(this, sid, cb,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+                ses.commit(p.getIntentSender());
+                ses.close();
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("خطا در نصب: " + e.getMessage()));
+            }
+        }).start();
     }
 
     private void uninstall(String pkg) {
